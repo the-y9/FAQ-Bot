@@ -5,6 +5,10 @@ from typing import TypedDict
 from torch import Tensor
 import torch
 
+# Minimum cosine similarity for an answer; below it the bot falls back.
+# Tuned with eval/evaluate.py (see README, Evaluation).
+THRESHOLD = 0.3
+
 # Define a TypedDict to specify the structure of FAQ state
 class FAQState(TypedDict):
     question: str
@@ -27,8 +31,8 @@ def match_faq(state: FAQState) -> FAQState:
     best_score, best_idx = torch.max(similarities, dim=0)
 
     
-    # If the best score is above a threshold (0.6 here), return the corresponding answer
-    if best_score >= 0.3:
+    # If the best score clears the threshold, return the corresponding answer
+    if best_score >= THRESHOLD:
         answer = faq_data[best_idx]["a"]
     else:
         answer = "Sorry, I couldn't find an answer to that question. Type 'exit' or 'quit' to end the conversation."

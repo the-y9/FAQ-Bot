@@ -1,0 +1,47 @@
+{"question": "Hello there", "expected": 0}
+{"question": "Hey!", "expected": 0}
+{"question": "Good morning", "expected": 0}
+{"question": "Goodbye", "expected": 1}
+{"question": "See you later", "expected": 1}
+{"question": "I'm leaving now", "expected": 1}
+{"question": "Why do you exist?", "expected": 2}
+{"question": "What are you for?", "expected": 2}
+{"question": "What can I ask you about?", "expected": 3}
+{"question": "How do I use you?", "expected": 3}
+{"question": "Make me laugh", "expected": 4}
+{"question": "Say something funny", "expected": 4}
+{"question": "Who are you?", "expected": 5}
+{"question": "What should I call you?", "expected": 5}
+{"question": "When are you open?", "expected": 6}
+{"question": "Are you available on weekends?", "expected": 6}
+{"question": "What time do you close?", "expected": 6}
+{"question": "How do I reach customer service?", "expected": 7}
+{"question": "Is there an email for help?", "expected": 7}
+{"question": "I need to talk to someone in support", "expected": 7}
+{"question": "What do you do?", "expected": 8}
+{"question": "What kind of services do you provide?", "expected": 8}
+{"question": "Where is your office?", "expected": 9}
+{"question": "Which city are you based in?", "expected": 9}
+{"question": "Can I return a product?", "expected": 10}
+{"question": "How many days do I have to send something back?", "expected": 10}
+{"question": "I want a refund for my purchase", "expected": 10}
+{"question": "Are there any sales right now?", "expected": 11}
+{"question": "Do you have promo codes?", "expected": 11}
+{"question": "Where is my package?", "expected": 12}
+{"question": "How do I check my delivery status?", "expected": 12}
+{"question": "Can I pay with PayPal?", "expected": 13}
+{"question": "Which cards do you take?", "expected": 13}
+{"question": "Do you accept bank transfer?", "expected": 13}
+{"question": "Is there an iPhone app?", "expected": 14}
+{"question": "Can I use you on Android?", "expected": 14}
+{"question": "I forgot my password", "expected": 15}
+{"question": "How can I change my login password?", "expected": 15}
+{"question": "I can't log in to my account", "expected": 15}
+{"question": "What is the capital of France?", "expected": null}
+{"question": "Recommend a good movie", "expected": null}
+{"question": "How do I bake bread?", "expected": null}
+{"question": "What's the weather like today?", "expected": null}
+{"question": "Explain quantum computing", "expected": null}
+{"question": "Who won the football match yesterday?", "expected": null}
+{"question": "Translate 'hello' into Spanish", "expected": null}
+{"question": "What is 17 times 23?", "expected": null}
