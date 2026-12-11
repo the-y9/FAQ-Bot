@@ -95,9 +95,47 @@ button {
     box-shadow: 0 2px 6px var(--shadow-color);
 }
 
-button:hover {
+button:disabled {
+    background-color: #9e9e9e;
+    cursor: wait;
+    transform: none;
+}
+
+button:hover:not(:disabled) {
     background-color: var(--primary-hover);
     transform: translateY(-1px);
+}
+
+.examples {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.examples button {
+    margin-top: 0;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    font-weight: 400;
+    background-color: #e8f5e9;
+    color: var(--primary-hover);
+    box-shadow: none;
+}
+
+.examples button:hover:not(:disabled) {
+    background-color: #c8e6c9;
+}
+
+.match-info {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    color: #616161;
+}
+
+.links {
+    text-align: center;
+    margin: -24px 0 24px;
 }
 
 #answer {
@@ -206,22 +244,17 @@ img {
   </style>
   <title>FAQ Bot with Cosine Visualization</title>
   <script src="https://cdn.jsdelivr.net/npm/mathjs@11.11.2/lib/browser/math.js"></script>
-  <!-- <script>
-    fetch("https://faq-bot-u90z.onrender.com/", {
-      method: "GET",
-      mode: "no-cors"
-    }).then(() => {
-      console.log("Early cold start ping sent.");
-    }).catch((err) => {
-      console.log("Ping error:", err);
-    });
-  </script> -->
 </head>
 <body>
 
   <header>
     <h1>FAQ Bot with Cosine Similarity Visualization</h1>
   </header>
+  <p class="links">
+    <a href="https://github.com/the-y9/FAQ-Bot" target="_blank">Source code</a> ·
+    <a href="https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml?query=branch%3Amain" target="_blank">Evaluation results (GitHub Actions)</a> ·
+    <a href="https://github.com/the-y9/FAQ-Bot#-evaluation" target="_blank">How it is evaluated</a>
+  </p>
   <a href="#main" class="skip-link">Skip to Bot</a>
     <div class="insights"><justify>
         <h3>ℹ️ Embedding Visualization</h3>
@@ -238,8 +271,9 @@ img {
         </justify>
     </div>
     <div id="additional-info">
-        <p>Render may be slow, you may like to check <a href="https://github.com/the-y9/FAQ-Bot/blob/main/v1/faq_data.py" target="_blank">data</a>.
-        </p>
+        <p>The model runs in your browser, with no server. The first visit downloads it once (about 23 MB); after that it is cached.
+        See the <a href="https://github.com/the-y9/FAQ-Bot/blob/main/frontend/faq_data.json" target="_blank">FAQ data</a>.</p>
+        <p id="model-status" class="loading">Loading model…</p>
     </div>  
     <div id="error"></div>
   <main id="main">
@@ -249,9 +283,16 @@ img {
           <div class="input-container">
               <label for="question"><strong>Ask your question:</strong></label>
               <input type="text" id="question" placeholder="Type your question here..." />
-              <button onclick="getAnswer()">Get Answer</button>
+              <button id="ask-btn" disabled>Get Answer</button>
               <div id="loading" class="loading" style="display: none;">Loading...</div>
+              <div class="examples" aria-label="Example questions">
+                  <button type="button" data-q="I forgot my password">I forgot my password</button>
+                  <button type="button" data-q="Can I pay with PayPal?">Can I pay with PayPal?</button>
+                  <button type="button" data-q="Is there an app for my phone?">Is there an app for my phone?</button>
+                  <button type="button" data-q="What is the capital of France?">What is the capital of France? (off-topic)</button>
+              </div>
               <div id="answer"></div>
+              <div id="match-info" class="match-info"></div>
           </div>
 
           
@@ -264,10 +305,36 @@ img {
     </div>
   </main>
 
-<script>
-    let loading = false;
-// const BASE_URL = "http://127.0.0.1:8000";
-const BASE_URL = "https://faq-bot-u90z.onrender.com"
+<script type="module">
+import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+import { createBot, MODEL_ID, MODEL_DTYPE, THRESHOLD } from "./bot.js";
+
+let loading = false;
+const statusEl = document.getElementById("model-status");
+const askBtn = document.getElementById("ask-btn");
+
+// Load the model and embed the FAQs once, when the page opens.
+const botReady = (async () => {
+    const faqs = await (await fetch("./faq_data.json")).json();
+    const extractor = await pipeline("feature-extraction", MODEL_ID, { dtype: MODEL_DTYPE });
+    return createBot(extractor, faqs);
+})();
+botReady.then(() => {
+    statusEl.textContent = "Model ready.";
+    askBtn.disabled = false;
+}).catch((err) => {
+    console.error(err);
+    statusEl.textContent = "Could not load the model. Check your connection and refresh the page.";
+});
+
+askBtn.addEventListener("click", getAnswer);
+document.querySelectorAll(".examples button").forEach((b) => b.addEventListener("click", () => {
+    document.getElementById("question").value = b.dataset.q;
+    if (!askBtn.disabled) getAnswer();
+}));
+document.getElementById("question").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !askBtn.disabled) getAnswer();
+});
 
 async function getAnswer() {
     const questionInput = document.getElementById("question");
@@ -280,6 +347,7 @@ async function getAnswer() {
     if (!question) return;
 
     answerElement.innerText = "Bot: ";
+    document.getElementById("match-info").innerText = "";
     // cosinePlotElement.src = "";
     errorElement.innerText = "";
 
@@ -288,9 +356,15 @@ async function getAnswer() {
     loading = true;
 
     try {
-        // Get answer from backend
-        const answerData = await fetchAnswer(question);
+        // Get the answer from the in-browser model
+        const t0 = performance.now();
+        const answerData = await (await botReady).ask(question);
+        const ms = performance.now() - t0;
         answerElement.innerText = "Bot: " + answerData.answer;
+        const answered = answerData.score >= THRESHOLD;
+        document.getElementById("match-info").innerText =
+            `Closest FAQ: "${answerData.matched_question}" · similarity ${answerData.score.toFixed(2)} ` +
+            `(${answered ? "above" : "below"} the ${THRESHOLD} threshold) · ${ms.toFixed(0)} ms in your browser`;
         
         const projectionData = getProjectionsCosine(answerData.user_embedding, answerData.matched_embedding)
                 return createCanvas(
@@ -311,53 +385,6 @@ async function getAnswer() {
         loading = false;
     }
 }
-
-// calls server 
-async function fetchAnswer(question) {
-    const response = await fetch(`${BASE_URL}/ask`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question })
-    });
-
-    if (!response.ok) {
-        throw new Error(`Error: ${response.status} - ${response.statusText}`);
-    }
-
-    return await response.json();
-}
-
-// async function fetchProjections(userEmbedding, matchedEmbedding) {
-//     const response = await fetch(`${BASE_URL}/projections`, {
-//         method: 'POST',
-//         headers: { 'Content-Type': 'application/json' },
-//         body: JSON.stringify({ user_embedding: userEmbedding, matched_embedding: matchedEmbedding })
-//     });
-
-//     if (!response.ok) {
-//         throw new Error(`Error: ${response.status} - ${response.statusText}`);
-//     }
-
-//     return await response.json();
-// }
-
-// async function fetchVisualization(userProj, rotatedVec, cosSim, angleDeg, cosinePlotElement) {
-//     const response = await fetch(`${BASE_URL}/visualization`, {
-//         method: 'POST',
-//         headers: { 'Content-Type': 'application/json' },
-//         body: JSON.stringify({ user_proj: userProj, rotated_vec: rotatedVec, cos_sim: cosSim, angle_deg: angleDeg })
-//     });
-
-//     if (!response.ok) {
-//         throw new Error(`Error: ${response.status} - ${response.statusText}`);
-//     }
-
-//     const imageBlob = await response.blob();
-//     const imageUrl = URL.createObjectURL(imageBlob);
-
-//     // Display the visualization image
-//     // cosinePlotElement.src = imageUrl;
-// }
 
 // doesn't call server
 
@@ -389,8 +416,8 @@ function createCanvas(v1, v2, cosSim, angle) {
     ctx.fillText(label, x * scale + 5, -y * scale + 5);
   }
   // Draw vectors
-  drawVector(v1, 'red', 'Query');
-  drawVector(v2, 'blue', 'Retrieved');
+  drawVector(v1, 'blue', 'Query');
+  drawVector(v2, 'red', 'Retrieved');
 
   // Display angle and cosine similarity
   ctx.fillStyle = 'black';
