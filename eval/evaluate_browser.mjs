@@ -1,6 +1,9 @@
 // Evaluates the in-browser bot (frontend/bot.js) with the same quantized model visitors download.
-// Run from the repo root:  npm ci && node eval/evaluate_browser.mjs [--threshold 0.3] [--min-accuracy 0.7]
-import { readFileSync, appendFileSync } from "node:fs";
+// Run from the repo root:
+//   npm install && node eval/evaluate_browser.mjs [--threshold 0.3] [--min-accuracy 0.7] [--json-out PATH]
+// --json-out writes results in the format read by eval/log_results.py (MLflow).
+import { readFileSync, appendFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { pipeline } from "@huggingface/transformers";
 import { createBot, MODEL_ID, MODEL_DTYPE, THRESHOLD } from "../frontend/bot.js";
 
@@ -10,6 +13,8 @@ const arg = (name, def) => {
 };
 const threshold = arg("--threshold", THRESHOLD);
 const minAccuracy = arg("--min-accuracy", 0);
+const jsonOutIdx = process.argv.indexOf("--json-out");
+const jsonOut = jsonOutIdx > -1 ? process.argv[jsonOutIdx + 1] : null;
 
 const faqs = JSON.parse(readFileSync(new URL("../frontend/faq_data.json", import.meta.url), "utf-8"));
 const rows = readFileSync(new URL("./eval_set.jsonl", import.meta.url), "utf-8")
@@ -66,6 +71,25 @@ if (misses.length) {
 const report = lines.join("\n");
 console.log(report);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + "\n");
+
+if (jsonOut) {
+  const sweep = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((t) => {
+    const s = metrics(t);
+    return { threshold: t, answered_right: s.right, fallback: s.refused, overall: s.overall };
+  });
+  const result = {
+    name: "browser",
+    params: { model: MODEL_ID, dtype: MODEL_DTYPE, runtime: "transformers.js", threshold,
+              n_in_scope: nIn, n_out_of_scope: rows.length - nIn },
+    metrics: { top1: m.top1, answered_right: m.right, fallback: m.refused, overall: m.overall, latency_ms: latencyMs },
+    sweep,
+    errors: misses.map(([r, p]) => ({ question: r.question, expected: r.expected !== null ? faqs[r.expected].q : null,
+                                      got: faqs[p.index].q, score: p.score })),
+    report_md: report,
+  };
+  mkdirSync(dirname(jsonOut), { recursive: true });
+  writeFileSync(jsonOut, JSON.stringify(result, null, 1));
+}
 
 if (m.overall < minAccuracy) {
   console.log(`\nFAIL: overall accuracy ${pct(m.overall)} < required ${pct(minAccuracy)}`);

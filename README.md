@@ -1,6 +1,8 @@
 # 📚 FAQ-Bot
 
-[![Tests and evaluation](https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml/badge.svg)](https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml)
+[![Tests and evaluation](https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml/badge.svg)](https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml?query=branch%3Amain)
+
+**[Live demo](https://the-y9.github.io/FAQ-Bot/)** · **[Latest evaluation results](https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml?query=branch%3Amain)** (open the newest run, then *Summary*)
 
 FAQ-Bot is a lightweight, semantic search-based chatbot designed to answer frequently asked questions using sentence embeddings. It uses [Sentence-Transformers](https://www.sbert.net/) to find the most relevant answer from a set of predefined FAQs.
 
@@ -15,6 +17,8 @@ quantized) downloads once and is cached by the browser.
 * ✅ Semantic similarity matching via `all-MiniLM-L6-v2` transformer
 * ✅ Client-side web demo: the same model runs in the browser (Transformers.js), hosted free on GitHub Pages
 * ✅ Python CLI and FastAPI REST API for self-hosting
+* ✅ Evaluation on a held-out question set, run in CI for both the Python and the browser bot
+* ✅ Experiment tracking with MLflow (metrics, threshold sweep, error reports)
 * ✅ Efficient embedding caching using `pickle`
 * ✅ Simple CLI-based interaction
 * ✅ Easily customizable with your own FAQ data
@@ -43,8 +47,10 @@ FAQ-Bot/
 ├── eval/
 │   ├── eval_set.jsonl      # 39 paraphrased + 8 out-of-scope test questions
 │   ├── evaluate.py         # Accuracy, fallback rate, threshold sweep (Python bot)
-│   └── evaluate_browser.mjs# Same evaluation for the in-browser bot (Node)
-├── tests/                  # Behavioural, API and data-sync tests (pytest)
+│   ├── evaluate_browser.mjs# Same evaluation for the in-browser bot (Node)
+│   ├── tracking.py         # Logs an evaluation result to MLflow
+│   └── log_results.py      # Logs both results and prints Python vs browser comparison
+├── tests/                  # pytest: behaviour, API, data sync · bot.test.mjs: browser bot unit tests
 ├── embeddings_cache/
 │   └── faq_embeddings.pkl  # Cached embeddings
 ├── requirements.txt        # Runtime dependencies
@@ -150,6 +156,35 @@ npm install
 node eval/evaluate_browser.mjs --min-accuracy 0.7
 ```
 
+### See the results yourself
+
+Every push to `main` runs the evaluation in GitHub Actions. Open the
+**[latest run](https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml?query=branch%3Amain)** and click **Summary**. It shows:
+
+* **Python bot** — accuracy, threshold sweep and every error, with the full model;
+* **Browser bot** — the same report for the quantized model the live demo downloads;
+* **Python vs in-browser bot** — a side-by-side comparison;
+* the **mlflow-tracking** artifact, to browse the runs in the MLflow UI (see below).
+
+### Experiment tracking (MLflow)
+
+Each evaluation can be logged as an MLflow run in the `faq-bot-eval` experiment: parameters (model, precision,
+threshold, eval-set size), metrics (top-1, in-scope answered, out-of-scope refused, overall, latency), the threshold
+sweep as metric curves, and `report.md` / `errors.json` as artifacts. Runs are tagged with the git commit and, in CI,
+a link back to the Actions run.
+
+```bash
+pip install -r requirements-dev.txt
+python -m eval.evaluate --mlflow                      # log the Python bot
+node eval/evaluate_browser.mjs --json-out eval/results/browser.json
+python -m eval.log_results eval/results/browser.json  # log the browser bot
+mlflow ui --backend-store-uri sqlite:///mlflow.db     # open http://localhost:5000
+```
+
+Locally, runs accumulate in `mlflow.db`, so you can compare thresholds, models or FAQ changes over time. To view a CI
+run's results, download its **mlflow-tracking** artifact, unzip it and run the same `mlflow ui` command in that folder.
+Set `MLFLOW_TRACKING_URI` to log to a shared MLflow server instead.
+
 ### Results
 
 Model `all-MiniLM-L6-v2`, threshold 0.3, CPU (GitHub Actions run):
@@ -188,7 +223,8 @@ most valid questions.
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
-pytest
+pytest          # Python bot, API, data sync
+npm test        # browser bot (stand-in model, no download)
 ```
 
 The tests check that every FAQ answers itself, that a paraphrase reaches the intended FAQ, the fallback path,
@@ -216,7 +252,7 @@ After editing, embeddings will automatically regenerate on next run, as it uses 
 ## 📊 Requirements
 
 * Python 3.9+ (CLI, API, tests); Node 18+ only for the browser evaluation
-* See `requirements.txt` (sentence-transformers, FastAPI, matplotlib, …) and `requirements-dev.txt` (pytest, httpx)
+* See `requirements.txt` (sentence-transformers, FastAPI, matplotlib, …) and `requirements-dev.txt` (pytest, httpx, mlflow)
 
 ---
 

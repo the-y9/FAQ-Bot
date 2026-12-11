@@ -5,7 +5,10 @@ Measures, on a hand-written set of paraphrased and out-of-scope questions:
   * fallback rate    - out-of-scope questions correctly refused (score below threshold)
   * overall accuracy - both together, swept over similarity thresholds
 
-Run from the repo root:  python -m eval.evaluate  [--threshold 0.3] [--min-accuracy 0.0]
+Run from the repo root:
+  python -m eval.evaluate [--threshold 0.3] [--min-accuracy 0.0] [--json-out PATH] [--mlflow]
+--json-out writes the results in the shared format read by eval/log_results.py;
+--mlflow logs the run to MLflow (see eval/tracking.py).
 The model is downloaded from Hugging Face on first run.
 """
 import argparse
@@ -55,6 +58,8 @@ def main():
     ap.add_argument("--threshold", type=float, default=THRESHOLD)
     ap.add_argument("--min-accuracy", type=float, default=0.0,
                     help="Exit non-zero if overall accuracy at --threshold falls below this (regression gate).")
+    ap.add_argument("--json-out", help="Write results as JSON (shared format with the browser evaluation).")
+    ap.add_argument("--mlflow", action="store_true", help="Log this run to MLflow.")
     args = ap.parse_args()
 
     rows = load_eval_set()
@@ -77,8 +82,10 @@ def main():
         "| Threshold | In-scope answered correctly | Out-of-scope refused | Overall |",
         "|---|---|---|---|",
     ]
+    sweep = []
     for t in [0.2, 0.3, 0.4, 0.5, 0.6, 0.7]:
         s = metrics(rows, preds, scores, t)
+        sweep.append({"threshold": t, **{k: s[k] for k in ("answered_right", "fallback", "overall")}})
         lines.append(f"| {t} | {s['answered_right']:.1%} | {s['fallback']:.1%} | {s['overall']:.1%} |")
 
     misses = [(r["question"], r["expected"], p, sc) for r, p, sc in zip(rows, preds, scores)
@@ -92,6 +99,25 @@ def main():
 
     report = "\n".join(lines)
     print(report)
+
+    result = {
+        "name": "python",
+        "params": {"model": "all-MiniLM-L6-v2", "dtype": "fp32", "runtime": "sentence-transformers",
+                   "threshold": args.threshold,
+                   "n_in_scope": sum(r["expected"] is not None for r in rows),
+                   "n_out_of_scope": sum(r["expected"] is None for r in rows)},
+        "metrics": {**m, "latency_ms": latency_ms},
+        "sweep": sweep,
+        "errors": [{"question": q, "expected": faq_data[e]["q"] if e is not None else None,
+                    "got": faq_data[p]["q"], "score": sc} for q, e, p, sc in misses],
+        "report_md": report,
+    }
+    if args.json_out:
+        Path(args.json_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json_out).write_text(json.dumps(result, indent=1), encoding="utf-8")
+    if args.mlflow:
+        from eval.tracking import log_result
+        print(f"\nLogged to MLflow run {log_result(result)}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:

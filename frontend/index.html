@@ -106,6 +106,38 @@ button:hover:not(:disabled) {
     transform: translateY(-1px);
 }
 
+.examples {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.examples button {
+    margin-top: 0;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    font-weight: 400;
+    background-color: #e8f5e9;
+    color: var(--primary-hover);
+    box-shadow: none;
+}
+
+.examples button:hover:not(:disabled) {
+    background-color: #c8e6c9;
+}
+
+.match-info {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    color: #616161;
+}
+
+.links {
+    text-align: center;
+    margin: -24px 0 24px;
+}
+
 #answer {
     margin-top: 24px;
     font-size: 1.1rem;
@@ -218,6 +250,11 @@ img {
   <header>
     <h1>FAQ Bot with Cosine Similarity Visualization</h1>
   </header>
+  <p class="links">
+    <a href="https://github.com/the-y9/FAQ-Bot" target="_blank">Source code</a> ·
+    <a href="https://github.com/the-y9/FAQ-Bot/actions/workflows/ci.yml?query=branch%3Amain" target="_blank">Evaluation results (GitHub Actions)</a> ·
+    <a href="https://github.com/the-y9/FAQ-Bot#-evaluation" target="_blank">How it is evaluated</a>
+  </p>
   <a href="#main" class="skip-link">Skip to Bot</a>
     <div class="insights"><justify>
         <h3>ℹ️ Embedding Visualization</h3>
@@ -248,7 +285,14 @@ img {
               <input type="text" id="question" placeholder="Type your question here..." />
               <button id="ask-btn" disabled>Get Answer</button>
               <div id="loading" class="loading" style="display: none;">Loading...</div>
+              <div class="examples" aria-label="Example questions">
+                  <button type="button" data-q="I forgot my password">I forgot my password</button>
+                  <button type="button" data-q="Can I pay with PayPal?">Can I pay with PayPal?</button>
+                  <button type="button" data-q="Is there an app for my phone?">Is there an app for my phone?</button>
+                  <button type="button" data-q="What is the capital of France?">What is the capital of France? (off-topic)</button>
+              </div>
               <div id="answer"></div>
+              <div id="match-info" class="match-info"></div>
           </div>
 
           
@@ -263,7 +307,7 @@ img {
 
 <script type="module">
 import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
-import { createBot, MODEL_ID, MODEL_DTYPE } from "./bot.js";
+import { createBot, MODEL_ID, MODEL_DTYPE, THRESHOLD } from "./bot.js";
 
 let loading = false;
 const statusEl = document.getElementById("model-status");
@@ -284,6 +328,10 @@ botReady.then(() => {
 });
 
 askBtn.addEventListener("click", getAnswer);
+document.querySelectorAll(".examples button").forEach((b) => b.addEventListener("click", () => {
+    document.getElementById("question").value = b.dataset.q;
+    if (!askBtn.disabled) getAnswer();
+}));
 document.getElementById("question").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !askBtn.disabled) getAnswer();
 });
@@ -299,6 +347,7 @@ async function getAnswer() {
     if (!question) return;
 
     answerElement.innerText = "Bot: ";
+    document.getElementById("match-info").innerText = "";
     // cosinePlotElement.src = "";
     errorElement.innerText = "";
 
@@ -308,8 +357,14 @@ async function getAnswer() {
 
     try {
         // Get the answer from the in-browser model
+        const t0 = performance.now();
         const answerData = await (await botReady).ask(question);
+        const ms = performance.now() - t0;
         answerElement.innerText = "Bot: " + answerData.answer;
+        const answered = answerData.score >= THRESHOLD;
+        document.getElementById("match-info").innerText =
+            `Closest FAQ: "${answerData.matched_question}" · similarity ${answerData.score.toFixed(2)} ` +
+            `(${answered ? "above" : "below"} the ${THRESHOLD} threshold) · ${ms.toFixed(0)} ms in your browser`;
         
         const projectionData = getProjectionsCosine(answerData.user_embedding, answerData.matched_embedding)
                 return createCanvas(

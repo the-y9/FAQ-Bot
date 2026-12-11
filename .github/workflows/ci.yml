@@ -4,9 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  test:
+  python:
+    name: Python bot — tests and evaluation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,15 +27,21 @@ jobs:
       - name: Install dependencies
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt -r requirements-dev.txt
+          pip install -r requirements.txt pytest httpx
 
       - name: Run tests
         run: pytest -q
 
       - name: Run evaluation
-        run: python -m eval.evaluate --min-accuracy 0.7
+        run: python -m eval.evaluate --min-accuracy 0.7 --json-out eval/results/python.json
 
-  browser-eval:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-python
+          path: eval/results/python.json
+
+  browser:
+    name: Browser bot — tests and evaluation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,5 +59,45 @@ jobs:
       - name: Install Transformers.js
         run: npm install --no-audit --no-fund
 
+      - name: Run unit tests
+        run: npm test
+
       - name: Evaluate the in-browser bot
-        run: node eval/evaluate_browser.mjs --min-accuracy 0.7
+        run: node eval/evaluate_browser.mjs --min-accuracy 0.7 --json-out eval/results/browser.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-browser
+          path: eval/results/browser.json
+
+  mlflow:
+    name: Log to MLflow and compare
+    needs: [python, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: eval-*
+          path: eval/results
+          merge-multiple: true
+
+      - name: Install MLflow
+        run: pip install mlflow
+
+      - name: Log both runs and write the comparison
+        run: python -m eval.log_results eval/results/python.json eval/results/browser.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-tracking
+          path: |
+            mlflow.db
+            mlruns/
+          include-hidden-files: true

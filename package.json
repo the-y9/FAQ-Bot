@@ -4,6 +4,7 @@
   "type": "module",
   "description": "In-browser FAQ-Bot evaluation (Transformers.js)",
   "scripts": {
+    "test": "node --test tests/bot.test.mjs",
     "eval": "node eval/evaluate_browser.mjs"
   },
   "devDependencies": {
