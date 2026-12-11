@@ -1,0 +1,12 @@
+{
+  "name": "faq-bot",
+  "private": true,
+  "type": "module",
+  "description": "In-browser FAQ-Bot evaluation (Transformers.js)",
+  "scripts": {
+    "eval": "node eval/evaluate_browser.mjs"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "3.8.1"
+  }
+}

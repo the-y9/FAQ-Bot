@@ -4,11 +4,17 @@
 
 FAQ-Bot is a lightweight, semantic search-based chatbot designed to answer frequently asked questions using sentence embeddings. It uses [Sentence-Transformers](https://www.sbert.net/) to find the most relevant answer from a set of predefined FAQs.
 
+**[Live demo](https://the-y9.github.io/FAQ-Bot/)** — runs entirely in your browser with
+[Transformers.js](https://huggingface.co/docs/transformers.js): no backend, no cold start. The model (~23 MB, 8-bit
+quantized) downloads once and is cached by the browser.
+
 ---
 
 ## 🚀 Features
 
 * ✅ Semantic similarity matching via `all-MiniLM-L6-v2` transformer
+* ✅ Client-side web demo: the same model runs in the browser (Transformers.js), hosted free on GitHub Pages
+* ✅ Python CLI and FastAPI REST API for self-hosting
 * ✅ Efficient embedding caching using `pickle`
 * ✅ Simple CLI-based interaction
 * ✅ Easily customizable with your own FAQ data
@@ -22,7 +28,11 @@ FAQ-Bot is a lightweight, semantic search-based chatbot designed to answer frequ
 FAQ-Bot/
 ├── main.py                 # CLI entry point
 ├── fastapi_wrapper.py      # REST API: /ask, /projections, /visualization
-├── frontend/index.html     # Web UI (deployed to GitHub Pages)
+├── frontend/               # Web demo, deployed to GitHub Pages
+│   ├── index.html          # UI + cosine visualization
+│   ├── bot.js              # In-browser matching (Transformers.js) and THRESHOLD
+│   └── faq_data.json       # FAQ data for the browser (kept equal to v1/faq_data.py by a test)
+├── package.json            # Transformers.js, for the browser evaluation
 ├── v1/
 │   └── faq_data.py         # FAQ dataset (structured Q&A)
 ├── v2/
@@ -32,8 +42,9 @@ FAQ-Bot/
 │   └── main.py
 ├── eval/
 │   ├── eval_set.jsonl      # 39 paraphrased + 8 out-of-scope test questions
-│   └── evaluate.py         # Accuracy, fallback rate, threshold sweep
-├── tests/test_bot.py       # Behavioural and API tests (pytest)
+│   ├── evaluate.py         # Accuracy, fallback rate, threshold sweep (Python bot)
+│   └── evaluate_browser.mjs# Same evaluation for the in-browser bot (Node)
+├── tests/                  # Behavioural, API and data-sync tests (pytest)
 ├── embeddings_cache/
 │   └── faq_embeddings.pkl  # Cached embeddings
 ├── requirements.txt        # Runtime dependencies
@@ -68,7 +79,14 @@ pip install -r requirements.txt
 
 ## ▶️ Usage
 
-Start the chatbot via CLI:
+**Web demo:** open the [live demo](https://the-y9.github.io/FAQ-Bot/). To run it locally, serve the folder
+(the page loads `bot.js` as a module, so opening the file directly won't work):
+
+```bash
+python -m http.server -d frontend 8000   # then open http://localhost:8000
+```
+
+**CLI:** start the chatbot via CLI:
 
 ```bash
 python main.py
@@ -99,7 +117,11 @@ curl -X POST localhost:8000/ask -H "Content-Type: application/json" -d '{"questi
    * The bot computes cosine similarity between the user’s embedding and all cached FAQ embeddings
    * The most similar question is returned if its similarity clears `THRESHOLD` (0.3, in `v2/faq_bot.py`); otherwise the bot falls back
 
-3. **(Optional) Embedding Visualization**:
+3. **In the browser** (`frontend/bot.js`): the same steps run client-side. Transformers.js loads
+   `Xenova/all-MiniLM-L6-v2` (an ONNX export of the same model), embeds the FAQs once when the page opens, then
+   matches each question with mean-pooled, normalized embeddings, so cosine similarity is a dot product.
+
+4. **(Optional) Embedding Visualization**:
 
    * If `viz_utils.py` is configured, the bot can plot the user query and matched question embeddings
 
@@ -119,6 +141,14 @@ python -m eval.evaluate --min-accuracy 0.8   # fail if overall accuracy drops be
 It reports top-1 accuracy, how many in-scope questions are answered correctly, how many out-of-scope questions
 are refused, overall accuracy for thresholds 0.2–0.7, and every error. The same evaluation runs in GitHub Actions on
 each push; the results appear in the run's summary.
+
+The browser bot uses an 8-bit quantized model, so its scores can differ slightly. `eval/evaluate_browser.mjs` runs
+the same evaluation against `frontend/bot.js` with exactly the model visitors download, and also runs in CI:
+
+```bash
+npm install
+node eval/evaluate_browser.mjs --min-accuracy 0.7
+```
 
 ### Results
 
@@ -162,11 +192,12 @@ pytest
 ```
 
 The tests check that every FAQ answers itself, that a paraphrase reaches the intended FAQ, the fallback path,
-and the `/ask` API (including input validation).
+the `/ask` API (including input validation), and that the browser's `faq_data.json` matches `v1/faq_data.py`.
 
 ## 🛠️ Customize FAQ Data
 
-You can edit or add Q\&A entries in `v1/faq_data.py`. Each entry is structured like:
+You can edit or add Q\&A entries in `v1/faq_data.py`, then copy the same entries to `frontend/faq_data.json` for
+the web demo (a test fails if the two differ). Each entry is structured like:
 
 ```python
 faq_data = [
@@ -184,7 +215,7 @@ After editing, embeddings will automatically regenerate on next run, as it uses 
 
 ## 📊 Requirements
 
-* Python 3.9+
+* Python 3.9+ (CLI, API, tests); Node 18+ only for the browser evaluation
 * See `requirements.txt` (sentence-transformers, FastAPI, matplotlib, …) and `requirements-dev.txt` (pytest, httpx)
 
 ---

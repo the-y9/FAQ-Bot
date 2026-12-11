@@ -32,3 +32,24 @@ jobs:
 
       - name: Run evaluation
         run: python -m eval.evaluate --min-accuracy 0.7
+
+  browser-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: node_modules/@huggingface/transformers/.cache
+          key: tjs-${{ runner.os }}-${{ hashFiles('package.json') }}
+
+      - name: Install Transformers.js
+        run: npm install --no-audit --no-fund
+
+      - name: Evaluate the in-browser bot
+        run: node eval/evaluate_browser.mjs --min-accuracy 0.7
