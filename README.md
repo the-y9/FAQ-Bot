@@ -120,9 +120,39 @@ It reports top-1 accuracy, how many in-scope questions are answered correctly, h
 are refused, overall accuracy for thresholds 0.2–0.7, and every error. The same evaluation runs in GitHub Actions on
 each push; the results appear in the run's summary.
 
-<!-- After the first CI run, paste the main results here, e.g.:
+### Results
+
+Model `all-MiniLM-L6-v2`, threshold 0.3, CPU (GitHub Actions run):
+
+| Metric | Value |
+|---|---|
+| Top-1 accuracy (in-scope) | **97.4%** (38/39) |
+| Out-of-scope correctly refused | 75.0% (6/8) |
+| Overall accuracy | **93.6%** |
+| Mean encode latency per question | 1.4 ms |
+
+Threshold sweep:
+
 | Threshold | In-scope answered correctly | Out-of-scope refused | Overall |
--->
+|---|---|---|---|
+| 0.2 | 97.4% | 12.5% | 83.0% |
+| **0.3** | **97.4%** | **75.0%** | **93.6%** |
+| 0.4 | 92.3% | 100.0% | 93.6% |
+| 0.5 | 59.0% | 100.0% | 66.0% |
+| 0.6 | 23.1% | 100.0% | 36.2% |
+| 0.7 | 17.9% | 100.0% | 31.9% |
+
+0.3 and 0.4 tie on overall accuracy. 0.3 is kept because it answers more real questions;
+0.4 never answers off-topic questions but misses two more paraphrases. Above 0.5 the bot refuses
+most valid questions.
+
+**Errors at 0.3** — all three are near-misses with scores of 0.35–0.37, just above the threshold:
+
+| Question | Expected | Got | Score |
+|---|---|---|---|
+| Where is my package? | Can I track my order? | Where are you located? | 0.35 |
+| What's the weather like today? | (refuse) | What are your working hours? | 0.36 |
+| Translate 'hello' into Spanish | (refuse) | Hi | 0.37 |
 
 ## 🧪 Tests
 
